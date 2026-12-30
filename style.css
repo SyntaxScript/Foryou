@@ -120,6 +120,7 @@ button {
 
 .hud--bottom {
   bottom: 0;
+  padding-bottom: calc(clamp(0.75rem, 2.2vh, 1.4rem) + env(safe-area-inset-bottom, 0px));
 }
 
 .hud__prompt,
@@ -431,7 +432,7 @@ button {
 .final-line {
   align-self: end;
   justify-content: flex-end;
-  padding-bottom: clamp(2.6rem, 7vh, 4.5rem);
+  padding-bottom: calc(clamp(2.6rem, 7vh, 4.5rem) + env(safe-area-inset-bottom, 0px));
   font-size: clamp(0.62rem, 2vw, 0.95rem);
   letter-spacing: 0.14em;
   color: var(--pink);
