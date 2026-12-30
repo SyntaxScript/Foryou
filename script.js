@@ -119,6 +119,63 @@
   const rgb = (c, alpha = 1) => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${alpha})`;
   const mixColor = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
+  // Telegram Mini App integration (no-op outside Telegram).
+  const telegram = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+  function setupTelegramShell() {
+    if (!telegram) return;
+
+    document.documentElement.classList.add('telegram-web-app');
+    telegram.ready();
+    telegram.expand();
+
+    if (typeof telegram.disableVerticalSwipes === 'function') telegram.disableVerticalSwipes();
+    if (typeof telegram.setHeaderColor === 'function') telegram.setHeaderColor('#050505');
+    if (typeof telegram.setBackgroundColor === 'function') telegram.setBackgroundColor('#050505');
+
+    if (telegram.MainButton) {
+      telegram.MainButton.setText('ОТКРЫТЬ СЕРДЦЕ');
+      telegram.MainButton.color = '#050505';
+      telegram.MainButton.textColor = '#00ff41';
+      telegram.MainButton.show();
+
+      telegram.MainButton.onClick(() => {
+        if (state === 'idle') runBootSequence();
+      });
+    }
+
+    if (telegram.BackButton) {
+      telegram.BackButton.onClick(() => {
+        resetExperience();
+        if (telegram.MainButton) {
+          telegram.MainButton.setText('ОТКРЫТЬ СЕРДЦЕ');
+          telegram.MainButton.show();
+        }
+        if (telegram.BackButton) telegram.BackButton.hide();
+      });
+    }
+  }
+
+  function showTelegramBackButton() {
+    if (telegram && telegram.BackButton && typeof telegram.BackButton.show === 'function') {
+      telegram.BackButton.show();
+    }
+  }
+
+  function hideTelegramMainButton() {
+    if (telegram && telegram.MainButton && typeof telegram.MainButton.hide === 'function') {
+      telegram.MainButton.hide();
+    }
+  }
+
+  function showTelegramMainButton() {
+    if (telegram && telegram.MainButton && typeof telegram.MainButton.show === 'function') {
+      telegram.MainButton.setText('ОТКРЫТЬ СЕРДЦЕ');
+      telegram.MainButton.show();
+    }
+  }
+
+
   // Deterministic pseudo-random value in [0, 1) so resize keeps the same reveal order.
   const seededNoise = (index) => {
     const value = Math.sin(index * 12.9898 + 78.233) * 43758.5453;
@@ -451,6 +508,8 @@
     state = 'starting';
     app.classList.add('is-started');
     hackButton.classList.add('is-glitching');
+    hideTelegramMainButton();
+    showTelegramBackButton();
 
     const glitchDuration = reducedMotion.matches ? 120 : 420;
     schedule(() => {
@@ -500,6 +559,10 @@
     heartCtx.clearRect(0, 0, heartCanvas.width, heartCanvas.height);
     settledCtx.clearRect(0, 0, settledCanvas.width, settledCanvas.height);
     matrixRain.start();
+    showTelegramMainButton();
+    if (telegram && telegram.BackButton && typeof telegram.BackButton.hide === 'function') {
+      telegram.BackButton.hide();
+    }
   }
 
   // Rebuild on resize while preserving the current reveal progress.
@@ -525,5 +588,6 @@
 
   rebootButton.addEventListener('click', resetExperience);
 
+  setupTelegramShell();
   matrixRain.start();
 })();
