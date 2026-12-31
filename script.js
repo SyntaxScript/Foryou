@@ -74,7 +74,7 @@
     { text: '> overriding_protocol: FOREVER', ok: '[YES]', accent: true }
   ];
 
-  const FINAL_MESSAGE = '[ACCESS GRANTED: HEART UNLOCKED]';
+  const FINAL_MESSAGE = '[HEART UNLOCKED: @vecnoyteplo]';
   const MONO_FONT = '"JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, "Courier New", "Noto Sans Mono CJK JP", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Thai", "Noto Sans Hebrew", "Noto Sans Bengali", "Noto Sans Armenian", "Noto Sans Georgian", monospace';
   const MATRIX_CHARS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ01<>{}[]/\\#$%&*+=-';
   const COLOR_START = [0, 255, 65];    // #00ff41
