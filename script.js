@@ -74,8 +74,10 @@
     { text: '> overriding_protocol: FOREVER', ok: '[YES]', accent: true }
   ];
 
-  const FINAL_MESSAGE = '[HEART UNLOCKED: @vecnoyteplo]';
+  const PROPOSAL_TEXT = 'Давай встречаться?';
   const MONO_FONT = '"JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, "Courier New", "Noto Sans Mono CJK JP", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Thai", "Noto Sans Hebrew", "Noto Sans Bengali", "Noto Sans Armenian", "Noto Sans Georgian", monospace';
+  // Scripts whose letters should not be split into raw glyphs when the heart crumbles.
+  const UNSPLIT_SCRIPT_REGEX = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF\u0C00-\u0C7F\u0E00-\u0E7F]/;
   const MATRIX_CHARS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ01<>{}[]/\\#$%&*+=-';
   const COLOR_START = [0, 255, 65];    // #00ff41
   const COLOR_END = [255, 0, 85];      // #ff0055
@@ -92,8 +94,10 @@
   const intro = document.getElementById('intro');
   const hackButton = document.getElementById('hack-button');
   const terminalLogs = document.getElementById('terminal-logs');
-  const finalLine = document.getElementById('final-line');
-  const finalLineText = document.getElementById('final-line-text');
+  const finalAction = document.getElementById('final-action');
+  const finalButton = document.getElementById('final-button');
+  const proposal = document.getElementById('proposal');
+  const proposalText = document.getElementById('proposal-text');
   const hudStatus = document.getElementById('hud-status');
   const rebootButton = document.getElementById('reboot-button');
 
@@ -104,9 +108,16 @@
   const timers = new Set();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  let state = 'idle'; // idle | starting | revealing | complete
+  let state = 'idle'; // idle | starting | revealing | complete | scattering | proposal
   let heartRafId = 0;
   let revealStartTimestamp = 0;
+  let scatterRafId = 0;
+  let scatterStartTimestamp = 0;
+  let scatterLastFrame = 0;
+  let scatterParticles = [];
+  let proposalStarted = false;
+  let proposalStartedAt = 0;
+  let proposalCompleteAt = 0;
   let words = [];
   let phraseMetrics = [];
   let phraseCursor = 0;
@@ -141,17 +152,13 @@
 
       telegram.MainButton.onClick(() => {
         if (state === 'idle') runBootSequence();
+        else if (state === 'complete') scatterHeart();
       });
     }
 
     if (telegram.BackButton) {
       telegram.BackButton.onClick(() => {
         resetExperience();
-        if (telegram.MainButton) {
-          telegram.MainButton.setText('ОТКРЫТЬ СЕРДЦЕ');
-          telegram.MainButton.show();
-        }
-        if (telegram.BackButton) telegram.BackButton.hide();
       });
     }
   }
@@ -168,9 +175,10 @@
     }
   }
 
-  function showTelegramMainButton() {
+  function showTelegramMainButton(label = 'ОТКРЫТЬ СЕРДЦЕ', textColor = '#00ff41') {
     if (telegram && telegram.MainButton && typeof telegram.MainButton.show === 'function') {
-      telegram.MainButton.setText('ОТКРЫТЬ СЕРДЦЕ');
+      telegram.MainButton.setText(label);
+      telegram.MainButton.textColor = textColor;
       telegram.MainButton.show();
     }
   }
@@ -470,19 +478,305 @@
     compositeSettledLayer();
   }
 
-  function typeFinalMessage() {
-    finalLine.classList.add('is-visible');
-    const reduced = reducedMotion.matches;
-    const stepMs = reduced ? 0 : 42;
+  const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-    const typeCharacter = (index) => {
-      if (state !== 'complete') return;
-      finalLineText.textContent = FINAL_MESSAGE.slice(0, index);
-      if (index < FINAL_MESSAGE.length) {
-        schedule(() => typeCharacter(index + 1), stepMs);
+  function showFinalAction() {
+    finalAction.classList.remove('is-hidden');
+    finalAction.classList.add('is-visible');
+    finalAction.setAttribute('aria-hidden', 'false');
+    hudStatus.textContent = 'STATUS: HEART UNLOCKED';
+    showTelegramMainButton('НАЖМИ', '#ff0055');
+  }
+
+  function hideFinalAction() {
+    finalButton.classList.add('is-glitching');
+    finalAction.classList.remove('is-visible');
+    finalAction.classList.add('is-hidden');
+    finalAction.setAttribute('aria-hidden', 'true');
+  }
+
+  function canSplitWord(text) {
+    return !UNSPLIT_SCRIPT_REGEX.test(text);
+  }
+
+  function createScatterParticles() {
+    const particles = [];
+    let order = 0;
+
+    for (const word of words) {
+      heartCtx.font = `${word.fontSize.toFixed(1)}px ${MONO_FONT}`;
+      const particleBase = {
+        color: word.color,
+        alpha: 1,
+        size: word.fontSize,
+        height: word.fontSize,
+        mode: 'fall',
+        delay: Math.random() * 340,
+        gravity: 0.052 + Math.random() * 0.028,
+        vr: (Math.random() - 0.5) * 0.05
+      };
+
+      if (!canSplitWord(word.text)) {
+        particles.push({
+          ...particleBase,
+          text: word.text,
+          width: word.width,
+          x: word.x + word.width / 2,
+          y: word.y,
+          vx: (Math.random() - 0.5) * 1.7,
+          vy: -Math.random() * 0.9 - 0.15,
+          rot: (Math.random() - 0.5) * 0.32,
+          order,
+          isGlyph: false
+        });
+        order += Array.from(word.text).length;
+        continue;
       }
-    };
-    typeCharacter(0);
+
+      let offset = 0;
+      for (const char of Array.from(word.text)) {
+        const charWidth = heartCtx.measureText(char).width;
+        particles.push({
+          ...particleBase,
+          text: char,
+          width: charWidth,
+          x: word.x + offset + charWidth / 2,
+          y: word.y,
+          vx: (Math.random() - 0.5) * 1.55,
+          vy: -Math.random() * 0.78 - 0.08,
+          rot: (Math.random() - 0.5) * 0.45,
+          order,
+          isGlyph: true
+        });
+        offset += charWidth;
+        order += 1;
+      }
+    }
+
+    return particles;
+  }
+
+  function computeProposalTargets() {
+    const wrapRect = heartWrap.getBoundingClientRect();
+    const textRect = proposalText.getBoundingClientRect();
+    const style = window.getComputedStyle(proposalText);
+    const fontSize = Number.parseFloat(style.fontSize) || 32;
+    const fontWeight = style.fontWeight || '700';
+    const y = textRect.top - wrapRect.top + textRect.height / 2;
+    let cursor = textRect.left - wrapRect.left;
+
+    heartCtx.font = `${fontWeight} ${fontSize}px ${MONO_FONT}`;
+
+    const targets = [];
+    for (const char of Array.from(PROPOSAL_TEXT)) {
+      const charWidth = heartCtx.measureText(char).width;
+      if (char !== ' ') {
+        targets.push({ char, x: cursor + charWidth / 2, y, width: charWidth, size: fontSize });
+      }
+      cursor += charWidth;
+    }
+    return targets;
+  }
+
+  function startProposalFormation(now) {
+    if (proposalStarted) return;
+
+    proposalStarted = true;
+    proposalStartedAt = now;
+    hudStatus.textContent = 'STATUS: REASSEMBLING...';
+
+    const targets = computeProposalTargets();
+    const candidates = scatterParticles
+      .filter((particle) => particle.isGlyph && !particle.dead)
+      .sort((first, second) => second.order - first.order);
+
+    const take = Math.min(targets.length, candidates.length);
+    for (let index = 0; index < take; index += 1) {
+      const particle = candidates[index];
+      const target = targets[index];
+      particle.mode = 'return';
+      particle.text = target.char;
+      particle.width = target.width;
+      particle.height = target.size;
+      particle.size = target.size;
+      particle.color = mixColor(COLOR_END, [255, 235, 241], 0.22);
+      particle.startX = particle.x;
+      particle.startY = particle.y;
+      particle.startRot = particle.rot;
+      particle.targetX = target.x;
+      particle.targetY = target.y;
+      particle.returnStart = now + index * 34;
+      particle.returnDuration = 1250 + Math.random() * 450;
+      particle.rot = 0;
+      particle.vr = 0;
+      particle.alpha = 1;
+      particle.dead = false;
+    }
+
+    for (let index = take; index < targets.length; index += 1) {
+      const target = targets[index];
+      const startX = heartGeometry.width / 2 + (Math.random() - 0.5) * 160;
+      const startY = heartGeometry.height + 80 + index * 18;
+      scatterParticles.push({
+        text: target.char,
+        width: target.width,
+        height: target.size,
+        x: startX,
+        y: startY,
+        vx: 0,
+        vy: 0,
+        gravity: 0,
+        rot: 0,
+        vr: 0,
+        color: mixColor(COLOR_END, [255, 235, 241], 0.22),
+        alpha: 0,
+        size: target.size,
+        mode: 'return',
+        delay: 0,
+        order: 10000 + index,
+        isGlyph: true,
+        startX,
+        startY,
+        startRot: 0,
+        targetX: target.x,
+        targetY: target.y,
+        returnStart: now + index * 34,
+        returnDuration: 1450
+      });
+    }
+
+    proposalCompleteAt = now + targets.length * 34 + 1650;
+  }
+
+  function updateFallingParticle(particle, dt, dtFactor, height) {
+    if (particle.delay > 0) {
+      particle.delay -= dt;
+      return;
+    }
+
+    particle.vy += particle.gravity * dtFactor;
+    particle.x += particle.vx * dtFactor;
+    particle.y += particle.vy * dtFactor;
+    particle.rot += particle.vr * dtFactor;
+
+    const fadeStart = height * 0.46;
+    const fadeRange = height * 0.46;
+    if (particle.y > fadeStart) {
+      particle.alpha = clamp(1 - (particle.y - fadeStart) / fadeRange, 0, 1);
+    }
+    if (particle.y > height + 90 || particle.alpha <= 0.02) particle.dead = true;
+  }
+
+  function updateReturningParticle(particle, timestamp) {
+    const elapsed = timestamp - particle.returnStart;
+    if (elapsed < 0) return;
+
+    const t = clamp(elapsed / particle.returnDuration, 0, 1);
+    const ease = easeInOutCubic(t);
+    const arc = Math.sin(Math.PI * ease) * Math.min(120, heartGeometry.height * 0.16);
+
+    particle.x = lerp(particle.startX, particle.targetX, ease) + Math.sin(timestamp * 0.006 + particle.order) * (1 - ease) * 18;
+    particle.y = lerp(particle.startY, particle.targetY, ease) - arc;
+    particle.rot = lerp(particle.startRot || 0, 0, ease);
+    particle.alpha = lerp(0.25, 1, ease);
+
+    if (t >= 1) {
+      particle.mode = 'formed';
+      particle.x = particle.targetX;
+      particle.y = particle.targetY;
+      particle.rot = 0;
+      particle.alpha = 1;
+    }
+  }
+
+  function drawScatterParticle(particle, timestamp) {
+    if (particle.dead || particle.alpha <= 0.02) return;
+
+    heartCtx.save();
+    heartCtx.translate(particle.x, particle.y);
+    heartCtx.rotate(particle.rot || 0);
+    heartCtx.globalAlpha = particle.alpha;
+    heartCtx.font = `${particle.size.toFixed(1)}px ${MONO_FONT}`;
+    heartCtx.fillStyle = rgb(particle.color);
+    heartCtx.textAlign = 'left';
+    heartCtx.textBaseline = 'middle';
+
+    if (particle.mode === 'return' || particle.mode === 'formed') {
+      const pulse = particle.mode === 'formed' ? 1 + Math.sin(timestamp * 0.006 + particle.order) * 0.08 : 1;
+      heartCtx.shadowColor = rgb(particle.color, 0.92);
+      heartCtx.shadowBlur = 18 * pulse;
+    }
+
+    heartCtx.fillText(particle.text, -particle.width / 2, 0);
+    heartCtx.restore();
+  }
+
+  function revealProposal() {
+    if (state !== 'scattering') return;
+
+    state = 'proposal';
+    scatterRafId = 0;
+    app.classList.remove('is-scattering');
+    app.classList.add('is-proposal');
+    proposal.classList.add('is-visible');
+    hudStatus.textContent = 'STATUS: REQUEST_SENT';
+    hideTelegramMainButton();
+    showTelegramBackButton();
+  }
+
+  function renderScatterFrame(timestamp) {
+    if (state !== 'scattering') return;
+
+    const width = heartGeometry.width;
+    const height = heartGeometry.height;
+    const previousFrame = scatterLastFrame || timestamp;
+    const dt = Math.min(34, Math.max(0, timestamp - previousFrame));
+    const dtFactor = dt / 16.667;
+    scatterLastFrame = timestamp;
+
+    const elapsed = timestamp - scatterStartTimestamp;
+    if (!proposalStarted && elapsed > 1150) startProposalFormation(timestamp);
+
+    heartCtx.clearRect(0, 0, width, height);
+    for (const particle of scatterParticles) {
+      if (particle.mode === 'return') updateReturningParticle(particle, timestamp);
+      else if (particle.mode === 'fall') updateFallingParticle(particle, dt, dtFactor, height);
+      drawScatterParticle(particle, timestamp);
+    }
+
+    if (proposalStarted && timestamp > proposalCompleteAt) {
+      revealProposal();
+      return;
+    }
+
+    scatterRafId = window.requestAnimationFrame(renderScatterFrame);
+  }
+
+  function scatterHeart() {
+    if (state !== 'complete') return;
+
+    state = 'scattering';
+    proposalStarted = false;
+    proposalStartedAt = 0;
+    proposalCompleteAt = 0;
+    scatterParticles = createScatterParticles();
+    scatterStartTimestamp = performance.now();
+    scatterLastFrame = 0;
+
+    app.classList.remove('is-complete');
+    app.classList.add('is-scattering');
+    hudStatus.textContent = 'STATUS: DELETING_HEART...';
+    hideFinalAction();
+    hideTelegramMainButton();
+    showTelegramBackButton();
+
+    if (reducedMotion.matches) {
+      heartCtx.clearRect(0, 0, heartGeometry.width, heartGeometry.height);
+      revealProposal();
+      return;
+    }
+
+    scatterRafId = window.requestAnimationFrame(renderScatterFrame);
   }
 
   function finishHeart() {
@@ -491,7 +785,7 @@
     app.classList.add('is-complete');
     hudStatus.textContent = 'STATUS: HEART UNLOCKED';
     matrixRain.stop();
-    typeFinalMessage();
+    showFinalAction();
   }
 
   function startHeartReveal() {
@@ -540,26 +834,34 @@
   function resetExperience() {
     clearScheduledTimers();
     window.cancelAnimationFrame(heartRafId);
+    window.cancelAnimationFrame(scatterRafId);
     heartRafId = 0;
+    scatterRafId = 0;
     state = 'idle';
     settledCount = 0;
     words = [];
     phraseCursor = 0;
+    scatterParticles = [];
+    proposalStarted = false;
+    proposalStartedAt = 0;
+    proposalCompleteAt = 0;
 
-    app.classList.remove('is-started', 'is-revealing', 'is-complete');
+    app.classList.remove('is-started', 'is-revealing', 'is-complete', 'is-scattering', 'is-proposal');
     intro.classList.remove('is-hidden');
     hackButton.classList.remove('is-glitching');
     terminalLogs.classList.remove('is-active', 'is-done');
     terminalLogs.textContent = '';
     heartWrap.classList.remove('is-active');
-    finalLine.classList.remove('is-visible');
-    finalLineText.textContent = '';
+    proposal.classList.remove('is-visible');
+    finalAction.classList.remove('is-visible', 'is-hidden');
+    finalAction.setAttribute('aria-hidden', 'true');
+    finalButton.classList.remove('is-glitching');
     hudStatus.textContent = 'STATUS: LOCKED';
 
     heartCtx.clearRect(0, 0, heartCanvas.width, heartCanvas.height);
     settledCtx.clearRect(0, 0, settledCanvas.width, settledCanvas.height);
     matrixRain.start();
-    showTelegramMainButton();
+    showTelegramMainButton('ОТКРЫТЬ СЕРДЦЕ', '#00ff41');
     if (telegram && telegram.BackButton && typeof telegram.BackButton.hide === 'function') {
       telegram.BackButton.hide();
     }
@@ -579,12 +881,15 @@
       } else if (state === 'complete') {
         rebuildHeart(REVEAL_DURATION_MS / 1000 + WORD_FLASH_SECONDS);
       }
+      // During the scatter/proposal phase the final composition is intentionally left intact.
     }, 160);
   });
 
   hackButton.addEventListener('click', () => {
     if (state === 'idle') runBootSequence();
   });
+
+  finalButton.addEventListener('click', scatterHeart);
 
   rebootButton.addEventListener('click', resetExperience);
 
