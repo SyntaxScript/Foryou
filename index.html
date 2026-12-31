@@ -42,9 +42,17 @@
         <canvas class="heart-canvas" id="heart-canvas"></canvas>
       </div>
 
-      <p class="final-line" id="final-line" role="status" aria-live="polite">
-        <span class="final-line__text" id="final-line-text"></span><span class="final-line__cursor cursor-blink">█</span>
-      </p>
+      <div class="final-action" id="final-action" aria-hidden="true">
+        <button class="final-action__button" id="final-button" type="button" data-text="нажми">
+          <span class="final-action__label">нажми</span>
+          <span class="final-action__brackets" aria-hidden="true">[ &gt;_ ]</span>
+        </button>
+      </div>
+
+      <section class="proposal" id="proposal" role="status" aria-live="polite" aria-label="Предложение встретиться">
+        <p class="proposal__lead">&gt; invitation.decoded</p>
+        <h2 class="proposal__text" id="proposal-text">Давай встретимся?</h2>
+      </section>
     </main>
 
     <footer class="hud hud--bottom" aria-hidden="true">
