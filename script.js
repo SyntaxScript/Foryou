@@ -74,7 +74,7 @@
     { text: '> overriding_protocol: FOREVER', ok: '[YES]', accent: true }
   ];
 
-  const PROPOSAL_TEXT = 'Давай встретимся?';
+  const PROPOSAL_TEXT = 'Давай встречаться?';
   const MONO_FONT = '"JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, "Courier New", "Noto Sans Mono CJK JP", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Thai", "Noto Sans Hebrew", "Noto Sans Bengali", "Noto Sans Armenian", "Noto Sans Georgian", monospace';
   // Scripts whose letters should not be split into raw glyphs when the heart crumbles.
   const UNSPLIT_SCRIPT_REGEX = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF\u0C00-\u0C7F\u0E00-\u0E7F]/;
@@ -719,7 +719,7 @@
     app.classList.remove('is-scattering');
     app.classList.add('is-proposal');
     proposal.classList.add('is-visible');
-    hudStatus.textContent = 'STATUS: INVITATION_SENT';
+    hudStatus.textContent = 'STATUS: REQUEST_SENT';
     hideTelegramMainButton();
     showTelegramBackButton();
   }
